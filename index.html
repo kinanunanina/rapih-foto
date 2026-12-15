@@ -3,9 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Auto Foto Organizer — Bebas Duplikat</title>
+  <title>Auto Foto Organizer — Bebas Duplikat & Deteksi Wajah</title>
   <script src="https://cdn.jsdelivr.net/npm/exifr/dist/lite.umd.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.js"></script>
   <style>
     :root {
       --bg: #0f172a;
@@ -17,6 +18,7 @@
       --accent-hover: #0284c7;
       --success: #22c55e;
       --warn: #f59e0b;
+      --info: #a78bfa;
     }
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
     body {
@@ -27,7 +29,7 @@
       line-height: 1.5;
     }
     .container {
-      max-width: 900px;
+      max-width: 960px;
       margin: 0 auto;
     }
     h1 { margin: 0 0 6px; font-size: 1.6rem; }
@@ -41,7 +43,7 @@
     }
     .controls {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
       gap: 16px;
       margin-bottom: 18px;
     }
@@ -54,6 +56,23 @@
       border-radius: 8px;
       padding: 10px;
       font-size: 0.9rem;
+    }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 14px;
+      margin-bottom: 18px;
+      font-size: 0.9rem;
+    }
+    .toggle-row input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      accent-color: var(--accent);
+      cursor: pointer;
     }
     .btn-row { display: flex; flex-wrap: wrap; gap: 12px; }
     button {
@@ -71,7 +90,7 @@
     button.secondary { background: var(--success); color: #052e16; }
     .stats {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
       gap: 12px;
       margin-top: 16px;
     }
@@ -82,8 +101,8 @@
       padding: 14px;
       text-align: center;
     }
-    .stat-num { font-size: 1.5rem; font-weight: 700; display: block; }
-    .stat-label { font-size: 0.8rem; color: var(--muted); }
+    .stat-num { font-size: 1.45rem; font-weight: 700; display: block; }
+    .stat-label { font-size: 0.78rem; color: var(--muted); }
     .progress-wrap {
       width: 100%;
       height: 10px;
@@ -104,7 +123,7 @@
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 12px;
-      max-height: 280px;
+      max-height: 300px;
       overflow-y: auto;
       font-family: ui-monospace, monospace;
       font-size: 0.82rem;
@@ -113,39 +132,67 @@
     .log div { padding: 3px 0; border-bottom: 1px solid #1e293b; }
     .tag-ok { color: var(--success); }
     .tag-dup { color: var(--warn); }
+    .tag-noface { color: var(--info); }
     .privacy-note { font-size: 0.82rem; color: var(--muted); margin-top: 12px; }
   </style>
 </head>
 <body>
   <div class="container">
-    <h1>Auto Foto Organizer (Bebas Duplikat)</h1>
-    <p class="subtitle">Deteksi duplikat identik (SHA-256) dan kelompokkan otomatis berdasarkan tanggal EXIF. Semua proses berjalan lokal di browser Anda.</p>
+    <h1>Auto Foto Organizer</h1>
+    <p class="subtitle">Deteksi duplikat (SHA-256), penyaringan foto tanpa wajah, dan susun folder otomatis berdasarkan tanggal EXIF. Semua proses lokal di browser Anda.</p>
 
     <div class="card">
       <div class="controls">
         <div>
-          <label for="folderInput">1. Pilih Folder Foto (termasuk subfolder)</label>
+          <label for="folderInput">1. Pilih Folder Foto</label>
           <input type="file" id="folderInput" webkitdirectory directory multiple accept="image/*" />
         </div>
         <div>
-          <label for="structureSelect">2. Pola Susunan Folder</label>
+          <label for="structureSelect">2. Pola Susunan Folder Foto Utama</label>
           <select id="structureSelect">
             <option value="YYYY/MM">Tahun / Bulan (2026/12)</option>
             <option value="YYYY/MM/DD">Tahun / Bulan / Tanggal (2026/12/15)</option>
             <option value="YYYY-MM">Tahun-Bulan (2026-12)</option>
           </select>
         </div>
+      </div>
+
+      <div class="toggle-row">
+        <input type="checkbox" id="enableFaceCheck" checked />
+        <label for="enableFaceCheck" style="margin:0; color:var(--text); cursor:pointer;">
+          Aktifkan deteksi wajah (lebih lambat, tetapi bisa memisahkan foto yang tidak terdeteksi wajah)
+        </label>
+      </div>
+
+      <div class="controls">
         <div>
-          <label for="dupMode">3. Perlakuan File Duplikat</label>
-          <select id="dupMode">
-            <option value="separate">Pisahkan ke folder _DUPLIKAT</option>
-            <option value="skip">Buang / Abaikan duplikat</option>
+          <label for="dupOnlyMode">3. Perlakuan File Duplikat (ada wajah / mode mati)</label>
+          <select id="dupOnlyMode">
+            <option value="separate_dup">Pisahkan ke folder _DUPLIKAT</option>
+            <option value="skip">Abaikan (tidak masuk ZIP)</option>
+          </select>
+        </div>
+        <div>
+          <label for="noFaceOnlyMode">4. Perlakuan File Tanpa Wajah (unik)</label>
+          <select id="noFaceOnlyMode">
+            <option value="separate_noface">Pisahkan ke folder _TANPA_WAJAH</option>
+            <option value="keep_main">Satukan ke folder utama (YYYY/MM)</option>
+            <option value="skip">Abaikan (tidak masuk ZIP)</option>
+          </select>
+        </div>
+        <div>
+          <label for="bothMode">5. Perlakuan File Duplikat &amp; Tanpa Wajah</label>
+          <select id="bothMode">
+            <option value="separate_both">Pisahkan ke _DUPLIKAT_DAN_TANPA_WAJAH</option>
+            <option value="separate_dup">Gabungkan ke _DUPLIKAT</option>
+            <option value="separate_noface">Gabungkan ke _TANPA_WAJAH</option>
+            <option value="skip">Abaikan (tidak masuk ZIP)</option>
           </select>
         </div>
       </div>
 
       <div class="btn-row">
-        <button id="processBtn" disabled>Mulai Analisis & Susun</button>
+        <button id="processBtn" disabled>Mulai Analisis &amp; Susun</button>
         <button id="downloadBtn" class="secondary" disabled>Unduh Hasil (.ZIP)</button>
       </div>
 
@@ -157,15 +204,23 @@
       <div class="stats">
         <div class="stat-box">
           <span class="stat-num" id="totalCount">0</span>
-          <span class="stat-label">Total Foto Terbaca</span>
+          <span class="stat-label">Total Foto</span>
         </div>
         <div class="stat-box">
-          <span class="stat-num" id="uniqueCount" style="color: var(--success)">0</span>
-          <span class="stat-label">Foto Unik Tersusun</span>
+          <span class="stat-num" id="uniqueFaceCount" style="color: var(--success)">0</span>
+          <span class="stat-label">Unik (Ada Wajah / Utama)</span>
         </div>
         <div class="stat-box">
-          <span class="stat-num" id="dupCount" style="color: var(--warn)">0</span>
-          <span class="stat-label">Duplikat Terdeteksi</span>
+          <span class="stat-num" id="noFaceOnlyCount" style="color: var(--info)">0</span>
+          <span class="stat-label">Unik Tanpa Wajah</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-num" id="dupOnlyCount" style="color: var(--warn)">0</span>
+          <span class="stat-label">Duplikat (Berwajah)</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-num" id="bothCount" style="color: #f97316">0</span>
+          <span class="stat-label">Duplikat &amp; Tanpa Wajah</span>
         </div>
       </div>
     </div>
@@ -178,9 +233,14 @@
 
   <script>
     const IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'webp', 'avif', 'heic', 'tif', 'tiff', 'gif']);
+    const MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model';
+
     const folderInput = document.getElementById('folderInput');
     const structureSelect = document.getElementById('structureSelect');
-    const dupModeSelect = document.getElementById('dupMode');
+    const enableFaceCheck = document.getElementById('enableFaceCheck');
+    const dupOnlyModeSelect = document.getElementById('dupOnlyMode');
+    const noFaceOnlyModeSelect = document.getElementById('noFaceOnlyMode');
+    const bothModeSelect = document.getElementById('bothMode');
     const processBtn = document.getElementById('processBtn');
     const downloadBtn = document.getElementById('downloadBtn');
     const progressWrap = document.getElementById('progressWrap');
@@ -189,11 +249,14 @@
     const logBox = document.getElementById('logBox');
 
     const totalCountEl = document.getElementById('totalCount');
-    const uniqueCountEl = document.getElementById('uniqueCount');
-    const dupCountEl = document.getElementById('dupCount');
+    const uniqueFaceCountEl = document.getElementById('uniqueFaceCount');
+    const noFaceOnlyCountEl = document.getElementById('noFaceOnlyCount');
+    const dupOnlyCountEl = document.getElementById('dupOnlyCount');
+    const bothCountEl = document.getElementById('bothCount');
 
     let selectedFiles = [];
     let generatedZipBlob = null;
+    let faceModelLoaded = false;
 
     function addLog(html) {
       const div = document.createElement('div');
@@ -211,8 +274,10 @@
       generatedZipBlob = null;
       downloadBtn.disabled = true;
       totalCountEl.textContent = selectedFiles.length;
-      uniqueCountEl.textContent = '0';
-      dupCountEl.textContent = '0';
+      uniqueFaceCountEl.textContent = '0';
+      noFaceOnlyCountEl.textContent = '0';
+      dupOnlyCountEl.textContent = '0';
+      bothCountEl.textContent = '0';
       logBox.innerHTML = '';
 
       if (selectedFiles.length > 0) {
@@ -224,6 +289,42 @@
         statusText.textContent = 'Tidak ada file gambar yang ditemukan di folder tersebut.';
       }
     });
+
+    async function ensureFaceModel() {
+      if (faceModelLoaded) return true;
+      if (typeof faceapi === 'undefined') return false;
+      try {
+        statusText.textContent = 'Memuat model deteksi wajah...';
+        await faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL);
+        faceModelLoaded = true;
+        return true;
+      } catch (err) {
+        addLog(`<span class="tag-dup">[INFO]</span> Gagal memuat model wajah (${err.message || 'jaringan/format'}). Deteksi wajah dilewati.`);
+        return false;
+      }
+    }
+
+    async function hasFaceInFile(file) {
+      const url = URL.createObjectURL(file);
+      try {
+        const img = await new Promise((resolve, reject) => {
+          const el = new Image();
+          el.onload = () => resolve(el);
+          el.onerror = reject;
+          el.src = url;
+        });
+        const detections = await faceapi.detectAllFaces(
+          img,
+          new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.45 })
+        );
+        return Array.isArray(detections) && detections.length > 0;
+      } catch (_) {
+        // Jika format tidak bisa di-decode elemen <img> (mis. HEIC/TIFF di beberapa browser), anggap tidak terdeteksi wajah
+        return false;
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    }
 
     async function computeSHA256(file) {
       const buffer = await file.arrayBuffer();
@@ -270,6 +371,21 @@
       }
     }
 
+    function applyActionToZip(action, zip, usedPaths, file, dt, pattern, labelInfo) {
+      if (action === 'skip') {
+        addLog(`<span class="tag-dup">[DIABAIKAN]</span> ${file.name} (${labelInfo})`);
+        return;
+      }
+      let targetFolder = formatFolderPath(dt, pattern);
+      if (action === 'separate_dup') targetFolder = '_DUPLIKAT';
+      else if (action === 'separate_noface') targetFolder = '_TANPA_WAJAH';
+      else if (action === 'separate_both') targetFolder = '_DUPLIKAT_DAN_TANPA_WAJAH';
+
+      const targetPath = getUniqueZipPath(usedPaths, targetFolder, file.name);
+      zip.file(targetPath, file);
+      addLog(`<span class="tag-ok">[OK]</span> ${file.name} (${labelInfo}) → <b>${targetPath}</b>`);
+    }
+
     processBtn.addEventListener('click', async () => {
       if (!selectedFiles.length) return;
       processBtn.disabled = true;
@@ -278,14 +394,22 @@
       progressBar.style.width = '0%';
       logBox.innerHTML = '';
 
+      const useFace = enableFaceCheck.checked;
+      const faceReady = useFace ? await ensureFaceModel() : false;
+
       const zip = new JSZip();
       const seenHashes = new Map();
       const usedPaths = new Set();
       const pattern = structureSelect.value;
-      const dupMode = dupModeSelect.value;
 
-      let uniqueCount = 0;
-      let dupCount = 0;
+      const dupOnlyAction = dupOnlyModeSelect.value;
+      const noFaceOnlyAction = noFaceOnlyModeSelect.value;
+      const bothAction = bothModeSelect.value;
+
+      let uniqueFaceCount = 0;
+      let noFaceOnlyCount = 0;
+      let dupOnlyCount = 0;
+      let bothCount = 0;
 
       for (let i = 0; i < selectedFiles.length; i++) {
         const file = selectedFiles[i];
@@ -294,34 +418,70 @@
         statusText.textContent = `Memproses (${i + 1}/${selectedFiles.length}): ${file.name}`;
 
         const hash = await computeSHA256(file);
-
-        if (seenHashes.has(hash)) {
-          dupCount++;
-          dupCountEl.textContent = dupCount;
-          const originalName = seenHashes.get(hash);
-          addLog(`<span class="tag-dup">[DUPLIKAT]</span> ${file.name} (identik dengan ${originalName})`);
-
-          if (dupMode === 'separate') {
-            const dupPath = getUniqueZipPath(usedPaths, '_DUPLIKAT', file.name);
-            zip.file(dupPath, file);
-          }
-          continue;
+        const isDuplicate = seenHashes.has(hash);
+        const originalName = isDuplicate ? seenHashes.get(hash) : null;
+        if (!isDuplicate) {
+          seenHashes.set(hash, file.name);
         }
 
-        seenHashes.set(hash, file.name);
         const dt = await extractPhotoDate(file);
-        const folderPath = formatFolderPath(dt, pattern);
-        const targetPath = getUniqueZipPath(usedPaths, folderPath, file.name);
+        const hasFace = faceReady ? await hasFaceInFile(file) : true;
+        const isNoFace = faceReady ? !hasFace : false;
 
-        zip.file(targetPath, file);
-        uniqueCount++;
-        uniqueCountEl.textContent = uniqueCount;
-        addLog(`<span class="tag-ok">[OK]</span> ${file.name} → <b>${targetPath}</b>`);
+        if (!isDuplicate && !isNoFace) {
+          uniqueFaceCount++;
+          uniqueFaceCountEl.textContent = uniqueFaceCount;
+          applyActionToZip(
+            'keep_main',
+            zip,
+            usedPaths,
+            file,
+            dt,
+            pattern,
+            faceReady ? 'unik, ada wajah' : 'unik'
+          );
+        } else if (!isDuplicate && isNoFace) {
+          noFaceOnlyCount++;
+          noFaceOnlyCountEl.textContent = noFaceOnlyCount;
+          applyActionToZip(
+            noFaceOnlyAction,
+            zip,
+            usedPaths,
+            file,
+            dt,
+            pattern,
+            'unik, tanpa wajah'
+          );
+        } else if (isDuplicate && !isNoFace) {
+          dupOnlyCount++;
+          dupOnlyCountEl.textContent = dupOnlyCount;
+          applyActionToZip(
+            dupOnlyAction,
+            zip,
+            usedPaths,
+            file,
+            dt,
+            pattern,
+            `duplikat dari ${originalName}${faceReady ? ', ada wajah' : ''}`
+          );
+        } else {
+          bothCount++;
+          bothCountEl.textContent = bothCount;
+          applyActionToZip(
+            bothAction,
+            zip,
+            usedPaths,
+            file,
+            dt,
+            pattern,
+            `duplikat dari ${originalName} & tanpa wajah`
+          );
+        }
       }
 
       statusText.textContent = 'Membungkus hasil ke dalam file ZIP...';
       generatedZipBlob = await zip.generateAsync({ type: 'blob' });
-      statusText.textContent = `Selesai! ${uniqueCount} foto unik disusun, ${dupCount} duplikat terdeteksi.`;
+      statusText.textContent = `Selesai! Utama: ${uniqueFaceCount} | Tanpa wajah: ${noFaceOnlyCount} | Duplikat: ${dupOnlyCount} | Duplikat & tanpa wajah: ${bothCount}.`;
       downloadBtn.disabled = false;
       processBtn.disabled = false;
     });
