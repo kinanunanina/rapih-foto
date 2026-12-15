@@ -19,6 +19,8 @@
       --success: #22c55e;
       --warn: #f59e0b;
       --info: #a78bfa;
+      --danger: #ef4444;
+      --danger-hover: #dc2626;
     }
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
     body {
@@ -102,6 +104,8 @@
     button:hover:not(:disabled) { background: var(--accent-hover); color: #fff; }
     button:disabled { opacity: 0.45; cursor: not-allowed; }
     button.secondary { background: var(--success); color: #052e16; }
+    button.danger { background: var(--danger); color: #fff; }
+    button.danger:hover:not(:disabled) { background: var(--danger-hover); }
     button.ghost { background: #334155; color: var(--text); }
     button.ghost:hover:not(:disabled) { background: #475569; }
     .stats {
@@ -149,6 +153,7 @@
     .tag-ok { color: var(--success); }
     .tag-dup { color: var(--warn); }
     .tag-noface { color: var(--info); }
+    .tag-stop { color: var(--danger); }
     .privacy-note { font-size: 0.82rem; color: var(--muted); margin-top: 12px; }
   </style>
 </head>
@@ -184,7 +189,7 @@
         <div class="dest-info">
           Folder tujuan langsung: <strong id="destFolderName">Belum dipilih</strong>
           <div id="destSupportNote" style="font-size:0.78rem; color:var(--muted); margin-top:2px;">
-            Gunakan Chrome/Edge desktop untuk menulis langsung ke folder tanpa ZIP.
+            Sebaiknya pilih folder khusus baru (misalnya <b>Hasil_Rapih_Foto</b>), bukan langsung akar drive.
           </div>
         </div>
         <div style="display:flex; gap:8px;">
@@ -229,6 +234,7 @@
 
       <div class="btn-row">
         <button id="processBtn" disabled>Mulai Analisis &amp; Susun</button>
+        <button id="stopBtn" class="danger" disabled>Stop</button>
         <button id="downloadBtn" class="secondary" disabled>Unduh Hasil (.ZIP)</button>
       </div>
 
@@ -285,6 +291,7 @@
     const noFaceOnlyModeSelect = document.getElementById('noFaceOnlyMode');
     const bothModeSelect = document.getElementById('bothMode');
     const processBtn = document.getElementById('processBtn');
+    const stopBtn = document.getElementById('stopBtn');
     const downloadBtn = document.getElementById('downloadBtn');
     const progressWrap = document.getElementById('progressWrap');
     const progressBar = document.getElementById('progressBar');
@@ -301,6 +308,7 @@
     let generatedZipBlob = null;
     let faceModelLoaded = false;
     let destDirHandle = null;
+    let stopRequested = false;
 
     const supportsDirectDir = typeof window.showDirectoryPicker === 'function';
 
@@ -320,308 +328,4 @@
     syncOutputUi();
 
     pickDestBtn.addEventListener('click', async () => {
-      if (!supportsDirectDir) return;
-      try {
-        const handle = await window.showDirectoryPicker({ mode: 'readwrite' });
-        const perm = await handle.requestPermission({ mode: 'readwrite' });
-        if (perm !== 'granted') {
-          addLog(`<span class="tag-dup">[INFO]</span> Izin tulis ke folder tujuan tidak diberikan.`);
-          return;
-        }
-        destDirHandle = handle;
-        destFolderNameEl.textContent = handle.name;
-        clearDestBtn.style.display = 'inline-block';
-        addLog(`Folder tujuan langsung dipilih: <b>${handle.name}</b>`);
-      } catch (err) {
-        if (err && err.name !== 'AbortError') {
-          addLog(`<span class="tag-dup">[INFO]</span> Gagal memilih folder tujuan: ${err.message}`);
-        }
-      }
-    });
-
-    clearDestBtn.addEventListener('click', () => {
-      destDirHandle = null;
-      destFolderNameEl.textContent = 'Belum dipilih';
-      clearDestBtn.style.display = 'none';
-    });
-
-    function addLog(html) {
-      const div = document.createElement('div');
-      div.innerHTML = html;
-      logBox.prepend(div);
-    }
-
-    function isImageFile(file) {
-      const ext = file.name.split('.').pop().toLowerCase();
-      return IMAGE_EXTS.has(ext);
-    }
-
-    folderInput.addEventListener('change', (e) => {
-      selectedFiles = Array.from(e.target.files).filter(isImageFile);
-      generatedZipBlob = null;
-      downloadBtn.disabled = true;
-      totalCountEl.textContent = selectedFiles.length;
-      uniqueFaceCountEl.textContent = '0';
-      noFaceOnlyCountEl.textContent = '0';
-      dupOnlyCountEl.textContent = '0';
-      bothCountEl.textContent = '0';
-      logBox.innerHTML = '';
-
-      if (selectedFiles.length > 0) {
-        processBtn.disabled = false;
-        statusText.textContent = `Siap memproses ${selectedFiles.length} file gambar.`;
-        addLog(`Ditemukan <b>${selectedFiles.length}</b> file gambar siap diproses.`);
-      } else {
-        processBtn.disabled = true;
-        statusText.textContent = 'Tidak ada file gambar yang ditemukan di folder tersebut.';
-      }
-    });
-
-    async function ensureFaceModel() {
-      if (faceModelLoaded) return true;
-      if (typeof faceapi === 'undefined') return false;
-      try {
-        statusText.textContent = 'Memuat model deteksi wajah...';
-        await faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL);
-        faceModelLoaded = true;
-        return true;
-      } catch (err) {
-        addLog(`<span class="tag-dup">[INFO]</span> Gagal memuat model wajah (${err.message || 'jaringan/format'}). Deteksi wajah dilewati.`);
-        return false;
-      }
-    }
-
-    async function hasFaceInFile(file) {
-      const url = URL.createObjectURL(file);
-      try {
-        const img = await new Promise((resolve, reject) => {
-          const el = new Image();
-          el.onload = () => resolve(el);
-          el.onerror = reject;
-          el.src = url;
-        });
-        const detections = await faceapi.detectAllFaces(
-          img,
-          new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.45 })
-        );
-        return Array.isArray(detections) && detections.length > 0;
-      } catch (_) {
-        return false;
-      } finally {
-        URL.revokeObjectURL(url);
-      }
-    }
-
-    async function computeSHA256(file) {
-      const buffer = await file.arrayBuffer();
-      const hashBuffer = await crypto.subtle.digest('SHA-256', buffer);
-      const hashArray = Array.from(new Uint8Array(hashBuffer));
-      return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-    }
-
-    async function extractPhotoDate(file) {
-      try {
-        const exif = await exifr.parse(file, ['DateTimeOriginal', 'CreateDate', 'ModifyDate']);
-        const dt = exif?.DateTimeOriginal || exif?.CreateDate || exif?.ModifyDate;
-        if (dt instanceof Date && !isNaN(dt)) return dt;
-      } catch (_) {}
-      return new Date(file.lastModified);
-    }
-
-    function formatFolderPath(date, pattern) {
-      const yyyy = String(date.getFullYear());
-      const mm = String(date.getMonth() + 1).padStart(2, '0');
-      const dd = String(date.getDate()).padStart(2, '0');
-      if (pattern === 'YYYY/MM/DD') return `${yyyy}/${mm}/${dd}`;
-      if (pattern === 'YYYY-MM') return `${yyyy}-${mm}`;
-      return `${yyyy}/${mm}`;
-    }
-
-    function getUniqueRelPath(usedPaths, folder, filename) {
-      let candidate = `${folder}/${filename}`;
-      if (!usedPaths.has(candidate)) {
-        usedPaths.add(candidate);
-        return candidate;
-      }
-      const dotIdx = filename.lastIndexOf('.');
-      const stem = dotIdx !== -1 ? filename.slice(0, dotIdx) : filename;
-      const ext = dotIdx !== -1 ? filename.slice(dotIdx) : '';
-      let counter = 1;
-      while (true) {
-        candidate = `${folder}/${stem}_${counter}${ext}`;
-        if (!usedPaths.has(candidate)) {
-          usedPaths.add(candidate);
-          return candidate;
-        }
-        counter++;
-      }
-    }
-
-    async function writeFileToDirHandle(rootHandle, relPath, file) {
-      const parts = relPath.split('/');
-      const fileName = parts.pop();
-      let current = rootHandle;
-      for (const seg of parts) {
-        if (!seg) continue;
-        current = await current.getDirectoryHandle(seg, { create: true });
-      }
-      const fileHandle = await current.getFileHandle(fileName, { create: true });
-      const writable = await fileHandle.createWritable();
-      await writable.write(file);
-      await writable.close();
-    }
-
-    async function applyAction(action, ctx, file, dt, pattern, labelInfo) {
-      if (action === 'skip') {
-        addLog(`<span class="tag-dup">[DIABAIKAN]</span> ${file.name} (${labelInfo})`);
-        return;
-      }
-
-      let targetFolder = formatFolderPath(dt, pattern);
-      if (action === 'separate_dup') targetFolder = '_DUPLIKAT';
-      else if (action === 'separate_noface') targetFolder = '_TANPA_WAJAH';
-      else if (action === 'separate_both') targetFolder = '_DUPLIKAT_DAN_TANPA_WAJAH';
-
-      const targetPath = getUniqueRelPath(ctx.usedPaths, targetFolder, file.name);
-
-      if (ctx.mode === 'direct') {
-        await writeFileToDirHandle(ctx.destDirHandle, targetPath, file);
-        addLog(`<span class="tag-ok">[TERSIMPAN]</span> ${file.name} (${labelInfo}) → <b>${ctx.destDirHandle.name}/${targetPath}</b>`);
-      } else {
-        ctx.zip.file(targetPath, file);
-        addLog(`<span class="tag-ok">[ZIP]</span> ${file.name} (${labelInfo}) → <b>${targetPath}</b>`);
-      }
-    }
-
-    processBtn.addEventListener('click', async () => {
-      if (!selectedFiles.length) return;
-
-      const mode = outputModeSelect.value;
-      if (mode === 'direct') {
-        if (!supportsDirectDir) {
-          alert('Browser ini tidak mendukung tulis langsung ke folder. Silakan ubah ke mode ZIP atau gunakan Chrome/Edge desktop.');
-          return;
-        }
-        if (!destDirHandle) {
-          alert('Silakan klik tombol "Pilih Folder Tujuan" terlebih dahulu.');
-          return;
-        }
-      }
-
-      processBtn.disabled = true;
-      downloadBtn.disabled = true;
-      generatedZipBlob = null;
-      progressWrap.style.display = 'block';
-      progressBar.style.width = '0%';
-      logBox.innerHTML = '';
-
-      const useFace = enableFaceCheck.checked;
-      const faceReady = useFace ? await ensureFaceModel() : false;
-
-      const ctx = {
-        mode,
-        destDirHandle,
-        zip: mode === 'zip' ? new JSZip() : null,
-        usedPaths: new Set(),
-      };
-
-      const seenHashes = new Map();
-      const pattern = structureSelect.value;
-
-      const dupOnlyAction = dupOnlyModeSelect.value;
-      const noFaceOnlyAction = noFaceOnlyModeSelect.value;
-      const bothAction = bothModeSelect.value;
-
-      let uniqueFaceCount = 0;
-      let noFaceOnlyCount = 0;
-      let dupOnlyCount = 0;
-      let bothCount = 0;
-
-      for (let i = 0; i < selectedFiles.length; i++) {
-        const file = selectedFiles[i];
-        const pct = Math.round(((i + 1) / selectedFiles.length) * 100);
-        progressBar.style.width = `${pct}%`;
-        statusText.textContent = `Memproses (${i + 1}/${selectedFiles.length}): ${file.name}`;
-
-        const hash = await computeSHA256(file);
-        const isDuplicate = seenHashes.has(hash);
-        const originalName = isDuplicate ? seenHashes.get(hash) : null;
-        if (!isDuplicate) {
-          seenHashes.set(hash, file.name);
-        }
-
-        const dt = await extractPhotoDate(file);
-        const hasFace = faceReady ? await hasFaceInFile(file) : true;
-        const isNoFace = faceReady ? !hasFace : false;
-
-        if (!isDuplicate && !isNoFace) {
-          uniqueFaceCount++;
-          uniqueFaceCountEl.textContent = uniqueFaceCount;
-          await applyAction(
-            'keep_main',
-            ctx,
-            file,
-            dt,
-            pattern,
-            faceReady ? 'unik, ada wajah' : 'unik'
-          );
-        } else if (!isDuplicate && isNoFace) {
-          noFaceOnlyCount++;
-          noFaceOnlyCountEl.textContent = noFaceOnlyCount;
-          await applyAction(
-            noFaceOnlyAction,
-            ctx,
-            file,
-            dt,
-            pattern,
-            'unik, tanpa wajah'
-          );
-        } else if (isDuplicate && !isNoFace) {
-          dupOnlyCount++;
-          dupOnlyCountEl.textContent = dupOnlyCount;
-          await applyAction(
-            dupOnlyAction,
-            ctx,
-            file,
-            dt,
-            pattern,
-            `duplikat dari ${originalName}${faceReady ? ', ada wajah' : ''}`
-          );
-        } else {
-          bothCount++;
-          bothCountEl.textContent = bothCount;
-          await applyAction(
-            bothAction,
-            ctx,
-            file,
-            dt,
-            pattern,
-            `duplikat dari ${originalName} & tanpa wajah`
-          );
-        }
-      }
-
-      if (mode === 'zip' && ctx.zip) {
-        statusText.textContent = 'Membungkus hasil ke dalam file ZIP...';
-        generatedZipBlob = await ctx.zip.generateAsync({ type: 'blob' });
-        downloadBtn.disabled = false;
-      }
-
-      statusText.textContent = `Selesai! Utama: ${uniqueFaceCount} | Tanpa wajah: ${noFaceOnlyCount} | Duplikat: ${dupOnlyCount} | Duplikat & tanpa wajah: ${bothCount}.`;
-      processBtn.disabled = false;
-    });
-
-    downloadBtn.addEventListener('click', () => {
-      if (!generatedZipBlob) return;
-      const url = URL.createObjectURL(generatedZipBlob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `Foto_Terorganisir_${new Date().toISOString().slice(0, 10)}.zip`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-    });
-  </script>
-</body>
-</html>
+      if (!supportsDirectDir) return
