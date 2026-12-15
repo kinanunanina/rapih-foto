@@ -57,6 +57,20 @@
       padding: 10px;
       font-size: 0.9rem;
     }
+    .dest-box {
+      background: var(--bg);
+      border: 1px dashed var(--border);
+      border-radius: 8px;
+      padding: 12px 14px;
+      margin-bottom: 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .dest-info { font-size: 0.88rem; color: var(--muted); }
+    .dest-info strong { color: var(--text); }
     .toggle-row {
       display: flex;
       align-items: center;
@@ -88,6 +102,8 @@
     button:hover:not(:disabled) { background: var(--accent-hover); color: #fff; }
     button:disabled { opacity: 0.45; cursor: not-allowed; }
     button.secondary { background: var(--success); color: #052e16; }
+    button.ghost { background: #334155; color: var(--text); }
+    button.ghost:hover:not(:disabled) { background: #475569; }
     .stats {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
@@ -144,16 +160,36 @@
     <div class="card">
       <div class="controls">
         <div>
-          <label for="folderInput">1. Pilih Folder Foto</label>
+          <label for="folderInput">1. Pilih Folder Sumber Foto</label>
           <input type="file" id="folderInput" webkitdirectory directory multiple accept="image/*" />
         </div>
         <div>
-          <label for="structureSelect">2. Pola Susunan Folder Foto Utama</label>
+          <label for="outputMode">2. Cara Menyimpan Hasil</label>
+          <select id="outputMode">
+            <option value="direct">Simpan Langsung ke Folder Tujuan (tanpa ZIP)</option>
+            <option value="zip">Kemas ke File (.ZIP) lalu Unduh</option>
+          </select>
+        </div>
+        <div>
+          <label for="structureSelect">3. Pola Susunan Folder Foto Utama</label>
           <select id="structureSelect">
             <option value="YYYY/MM">Tahun / Bulan (2026/12)</option>
             <option value="YYYY/MM/DD">Tahun / Bulan / Tanggal (2026/12/15)</option>
             <option value="YYYY-MM">Tahun-Bulan (2026-12)</option>
           </select>
+        </div>
+      </div>
+
+      <div class="dest-box" id="destBox">
+        <div class="dest-info">
+          Folder tujuan langsung: <strong id="destFolderName">Belum dipilih</strong>
+          <div id="destSupportNote" style="font-size:0.78rem; color:var(--muted); margin-top:2px;">
+            Gunakan Chrome/Edge desktop untuk menulis langsung ke folder tanpa ZIP.
+          </div>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button type="button" class="ghost" id="pickDestBtn">Pilih Folder Tujuan</button>
+          <button type="button" class="ghost" id="clearDestBtn" style="display:none;">Reset</button>
         </div>
       </div>
 
@@ -166,27 +202,27 @@
 
       <div class="controls">
         <div>
-          <label for="dupOnlyMode">3. Perlakuan File Duplikat (ada wajah / mode mati)</label>
+          <label for="dupOnlyMode">4. Perlakuan File Duplikat (ada wajah / mode mati)</label>
           <select id="dupOnlyMode">
             <option value="separate_dup">Pisahkan ke folder _DUPLIKAT</option>
-            <option value="skip">Abaikan (tidak masuk ZIP)</option>
+            <option value="skip">Abaikan (tidak disimpan)</option>
           </select>
         </div>
         <div>
-          <label for="noFaceOnlyMode">4. Perlakuan File Tanpa Wajah (unik)</label>
+          <label for="noFaceOnlyMode">5. Perlakuan File Tanpa Wajah (unik)</label>
           <select id="noFaceOnlyMode">
             <option value="separate_noface">Pisahkan ke folder _TANPA_WAJAH</option>
             <option value="keep_main">Satukan ke folder utama (YYYY/MM)</option>
-            <option value="skip">Abaikan (tidak masuk ZIP)</option>
+            <option value="skip">Abaikan (tidak disimpan)</option>
           </select>
         </div>
         <div>
-          <label for="bothMode">5. Perlakuan File Duplikat &amp; Tanpa Wajah</label>
+          <label for="bothMode">6. Perlakuan File Duplikat &amp; Tanpa Wajah</label>
           <select id="bothMode">
             <option value="separate_both">Pisahkan ke _DUPLIKAT_DAN_TANPA_WAJAH</option>
             <option value="separate_dup">Gabungkan ke _DUPLIKAT</option>
             <option value="separate_noface">Gabungkan ke _TANPA_WAJAH</option>
-            <option value="skip">Abaikan (tidak masuk ZIP)</option>
+            <option value="skip">Abaikan (tidak disimpan)</option>
           </select>
         </div>
       </div>
@@ -236,7 +272,14 @@
     const MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model';
 
     const folderInput = document.getElementById('folderInput');
+    const outputModeSelect = document.getElementById('outputMode');
     const structureSelect = document.getElementById('structureSelect');
+    const destBox = document.getElementById('destBox');
+    const destFolderNameEl = document.getElementById('destFolderName');
+    const destSupportNoteEl = document.getElementById('destSupportNote');
+    const pickDestBtn = document.getElementById('pickDestBtn');
+    const clearDestBtn = document.getElementById('clearDestBtn');
+
     const enableFaceCheck = document.getElementById('enableFaceCheck');
     const dupOnlyModeSelect = document.getElementById('dupOnlyMode');
     const noFaceOnlyModeSelect = document.getElementById('noFaceOnlyMode');
@@ -257,6 +300,50 @@
     let selectedFiles = [];
     let generatedZipBlob = null;
     let faceModelLoaded = false;
+    let destDirHandle = null;
+
+    const supportsDirectDir = typeof window.showDirectoryPicker === 'function';
+
+    if (!supportsDirectDir) {
+      outputModeSelect.value = 'zip';
+      destSupportNoteEl.textContent = 'Browser ini belum mendukung tulis folder langsung; gunakan mode ZIP.';
+      pickDestBtn.disabled = true;
+    }
+
+    function syncOutputUi() {
+      const isDirect = outputModeSelect.value === 'direct';
+      destBox.style.display = isDirect ? 'flex' : 'none';
+      downloadBtn.style.display = isDirect ? 'none' : 'inline-block';
+    }
+
+    outputModeSelect.addEventListener('change', syncOutputUi);
+    syncOutputUi();
+
+    pickDestBtn.addEventListener('click', async () => {
+      if (!supportsDirectDir) return;
+      try {
+        const handle = await window.showDirectoryPicker({ mode: 'readwrite' });
+        const perm = await handle.requestPermission({ mode: 'readwrite' });
+        if (perm !== 'granted') {
+          addLog(`<span class="tag-dup">[INFO]</span> Izin tulis ke folder tujuan tidak diberikan.`);
+          return;
+        }
+        destDirHandle = handle;
+        destFolderNameEl.textContent = handle.name;
+        clearDestBtn.style.display = 'inline-block';
+        addLog(`Folder tujuan langsung dipilih: <b>${handle.name}</b>`);
+      } catch (err) {
+        if (err && err.name !== 'AbortError') {
+          addLog(`<span class="tag-dup">[INFO]</span> Gagal memilih folder tujuan: ${err.message}`);
+        }
+      }
+    });
+
+    clearDestBtn.addEventListener('click', () => {
+      destDirHandle = null;
+      destFolderNameEl.textContent = 'Belum dipilih';
+      clearDestBtn.style.display = 'none';
+    });
 
     function addLog(html) {
       const div = document.createElement('div');
@@ -319,7 +406,6 @@
         );
         return Array.isArray(detections) && detections.length > 0;
       } catch (_) {
-        // Jika format tidak bisa di-decode elemen <img> (mis. HEIC/TIFF di beberapa browser), anggap tidak terdeteksi wajah
         return false;
       } finally {
         URL.revokeObjectURL(url);
@@ -351,7 +437,7 @@
       return `${yyyy}/${mm}`;
     }
 
-    function getUniqueZipPath(usedPaths, folder, filename) {
+    function getUniqueRelPath(usedPaths, folder, filename) {
       let candidate = `${folder}/${filename}`;
       if (!usedPaths.has(candidate)) {
         usedPaths.add(candidate);
@@ -371,25 +457,60 @@
       }
     }
 
-    function applyActionToZip(action, zip, usedPaths, file, dt, pattern, labelInfo) {
+    async function writeFileToDirHandle(rootHandle, relPath, file) {
+      const parts = relPath.split('/');
+      const fileName = parts.pop();
+      let current = rootHandle;
+      for (const seg of parts) {
+        if (!seg) continue;
+        current = await current.getDirectoryHandle(seg, { create: true });
+      }
+      const fileHandle = await current.getFileHandle(fileName, { create: true });
+      const writable = await fileHandle.createWritable();
+      await writable.write(file);
+      await writable.close();
+    }
+
+    async function applyAction(action, ctx, file, dt, pattern, labelInfo) {
       if (action === 'skip') {
         addLog(`<span class="tag-dup">[DIABAIKAN]</span> ${file.name} (${labelInfo})`);
         return;
       }
+
       let targetFolder = formatFolderPath(dt, pattern);
       if (action === 'separate_dup') targetFolder = '_DUPLIKAT';
       else if (action === 'separate_noface') targetFolder = '_TANPA_WAJAH';
       else if (action === 'separate_both') targetFolder = '_DUPLIKAT_DAN_TANPA_WAJAH';
 
-      const targetPath = getUniqueZipPath(usedPaths, targetFolder, file.name);
-      zip.file(targetPath, file);
-      addLog(`<span class="tag-ok">[OK]</span> ${file.name} (${labelInfo}) → <b>${targetPath}</b>`);
+      const targetPath = getUniqueRelPath(ctx.usedPaths, targetFolder, file.name);
+
+      if (ctx.mode === 'direct') {
+        await writeFileToDirHandle(ctx.destDirHandle, targetPath, file);
+        addLog(`<span class="tag-ok">[TERSIMPAN]</span> ${file.name} (${labelInfo}) → <b>${ctx.destDirHandle.name}/${targetPath}</b>`);
+      } else {
+        ctx.zip.file(targetPath, file);
+        addLog(`<span class="tag-ok">[ZIP]</span> ${file.name} (${labelInfo}) → <b>${targetPath}</b>`);
+      }
     }
 
     processBtn.addEventListener('click', async () => {
       if (!selectedFiles.length) return;
+
+      const mode = outputModeSelect.value;
+      if (mode === 'direct') {
+        if (!supportsDirectDir) {
+          alert('Browser ini tidak mendukung tulis langsung ke folder. Silakan ubah ke mode ZIP atau gunakan Chrome/Edge desktop.');
+          return;
+        }
+        if (!destDirHandle) {
+          alert('Silakan klik tombol "Pilih Folder Tujuan" terlebih dahulu.');
+          return;
+        }
+      }
+
       processBtn.disabled = true;
       downloadBtn.disabled = true;
+      generatedZipBlob = null;
       progressWrap.style.display = 'block';
       progressBar.style.width = '0%';
       logBox.innerHTML = '';
@@ -397,9 +518,14 @@
       const useFace = enableFaceCheck.checked;
       const faceReady = useFace ? await ensureFaceModel() : false;
 
-      const zip = new JSZip();
+      const ctx = {
+        mode,
+        destDirHandle,
+        zip: mode === 'zip' ? new JSZip() : null,
+        usedPaths: new Set(),
+      };
+
       const seenHashes = new Map();
-      const usedPaths = new Set();
       const pattern = structureSelect.value;
 
       const dupOnlyAction = dupOnlyModeSelect.value;
@@ -431,10 +557,9 @@
         if (!isDuplicate && !isNoFace) {
           uniqueFaceCount++;
           uniqueFaceCountEl.textContent = uniqueFaceCount;
-          applyActionToZip(
+          await applyAction(
             'keep_main',
-            zip,
-            usedPaths,
+            ctx,
             file,
             dt,
             pattern,
@@ -443,10 +568,9 @@
         } else if (!isDuplicate && isNoFace) {
           noFaceOnlyCount++;
           noFaceOnlyCountEl.textContent = noFaceOnlyCount;
-          applyActionToZip(
+          await applyAction(
             noFaceOnlyAction,
-            zip,
-            usedPaths,
+            ctx,
             file,
             dt,
             pattern,
@@ -455,10 +579,9 @@
         } else if (isDuplicate && !isNoFace) {
           dupOnlyCount++;
           dupOnlyCountEl.textContent = dupOnlyCount;
-          applyActionToZip(
+          await applyAction(
             dupOnlyAction,
-            zip,
-            usedPaths,
+            ctx,
             file,
             dt,
             pattern,
@@ -467,10 +590,9 @@
         } else {
           bothCount++;
           bothCountEl.textContent = bothCount;
-          applyActionToZip(
+          await applyAction(
             bothAction,
-            zip,
-            usedPaths,
+            ctx,
             file,
             dt,
             pattern,
@@ -479,10 +601,13 @@
         }
       }
 
-      statusText.textContent = 'Membungkus hasil ke dalam file ZIP...';
-      generatedZipBlob = await zip.generateAsync({ type: 'blob' });
+      if (mode === 'zip' && ctx.zip) {
+        statusText.textContent = 'Membungkus hasil ke dalam file ZIP...';
+        generatedZipBlob = await ctx.zip.generateAsync({ type: 'blob' });
+        downloadBtn.disabled = false;
+      }
+
       statusText.textContent = `Selesai! Utama: ${uniqueFaceCount} | Tanpa wajah: ${noFaceOnlyCount} | Duplikat: ${dupOnlyCount} | Duplikat & tanpa wajah: ${bothCount}.`;
-      downloadBtn.disabled = false;
       processBtn.disabled = false;
     });
 
