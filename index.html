@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Auto Foto Organizer — Bebas Duplikat</title>
+  <script src="https://cdn.jsdelivr.net/npm/exifr/dist/lite.umd.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #0284c7;
+      --success: #22c55e;
+      --warn: #f59e0b;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      padding: 24px;
+      line-height: 1.5;
+    }
+    .container {
+      max-width: 900px;
+      margin: 0 auto;
+    }
+    h1 { margin: 0 0 6px; font-size: 1.6rem; }
+    .subtitle { color: var(--muted); margin: 0 0 24px; font-size: 0.95rem; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 20px;
+    }
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+    label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 6px; }
+    select, input[type="file"] {
+      width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      font-size: 0.9rem;
+    }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 12px; }
+    button {
+      background: var(--accent);
+      color: #0f172a;
+      border: none;
+      border-radius: 8px;
+      padding: 11px 18px;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 0.95rem;
+    }
+    button:hover:not(:disabled) { background: var(--accent-hover); color: #fff; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.secondary { background: var(--success); color: #052e16; }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-top: 16px;
+    }
+    .stat-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px;
+      text-align: center;
+    }
+    .stat-num { font-size: 1.5rem; font-weight: 700; display: block; }
+    .stat-label { font-size: 0.8rem; color: var(--muted); }
+    .progress-wrap {
+      width: 100%;
+      height: 10px;
+      background: var(--bg);
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 14px 0 6px;
+      display: none;
+    }
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      transition: width 0.15s ease;
+    }
+    .log {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      max-height: 280px;
+      overflow-y: auto;
+      font-family: ui-monospace, monospace;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    .log div { padding: 3px 0; border-bottom: 1px solid #1e293b; }
+    .tag-ok { color: var(--success); }
+    .tag-dup { color: var(--warn); }
+    .privacy-note { font-size: 0.82rem; color: var(--muted); margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Auto Foto Organizer (Bebas Duplikat)</h1>
+    <p class="subtitle">Deteksi duplikat identik (SHA-256) dan kelompokkan otomatis berdasarkan tanggal EXIF. Semua proses berjalan lokal di browser Anda.</p>
+
+    <div class="card">
+      <div class="controls">
+        <div>
+          <label for="folderInput">1. Pilih Folder Foto (termasuk subfolder)</label>
+          <input type="file" id="folderInput" webkitdirectory directory multiple accept="image/*" />
+        </div>
+        <div>
+          <label for="structureSelect">2. Pola Susunan Folder</label>
+          <select id="structureSelect">
+            <option value="YYYY/MM">Tahun / Bulan (2026/12)</option>
+            <option value="YYYY/MM/DD">Tahun / Bulan / Tanggal (2026/12/15)</option>
+            <option value="YYYY-MM">Tahun-Bulan (2026-12)</option>
+          </select>
+        </div>
+        <div>
+          <label for="dupMode">3. Perlakuan File Duplikat</label>
+          <select id="dupMode">
+            <option value="separate">Pisahkan ke folder _DUPLIKAT</option>
+            <option value="skip">Buang / Abaikan duplikat</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button id="processBtn" disabled>Mulai Analisis & Susun</button>
+        <button id="downloadBtn" class="secondary" disabled>Unduh Hasil (.ZIP)</button>
+      </div>
+
+      <div class="progress-wrap" id="progressWrap">
+        <div class="progress-bar" id="progressBar"></div>
+      </div>
+      <div id="statusText" class="privacy-note">Pilih folder yang berisi foto terlebih dahulu.</div>
+
+      <div class="stats">
+        <div class="stat-box">
+          <span class="stat-num" id="totalCount">0</span>
+          <span class="stat-label">Total Foto Terbaca</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-num" id="uniqueCount" style="color: var(--success)">0</span>
+          <span class="stat-label">Foto Unik Tersusun</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-num" id="dupCount" style="color: var(--warn)">0</span>
+          <span class="stat-label">Duplikat Terdeteksi</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <label>Log Proses</label>
+      <div class="log" id="logBox">Menunggu folder dipilih...</div>
+    </div>
+  </div>
+
+  <script>
+    const IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'webp', 'avif', 'heic', 'tif', 'tiff', 'gif']);
+    const folderInput = document.getElementById('folderInput');
+    const structureSelect = document.getElementById('structureSelect');
+    const dupModeSelect = document.getElementById('dupMode');
+    const processBtn = document.getElementById('processBtn');
+    const downloadBtn = document.getElementById('downloadBtn');
+    const progressWrap = document.getElementById('progressWrap');
+    const progressBar = document.getElementById('progressBar');
+    const statusText = document.getElementById('statusText');
+    const logBox = document.getElementById('logBox');
+
+    const totalCountEl = document.getElementById('totalCount');
+    const uniqueCountEl = document.getElementById('uniqueCount');
+    const dupCountEl = document.getElementById('dupCount');
+
+    let selectedFiles = [];
+    let generatedZipBlob = null;
+
+    function addLog(html) {
+      const div = document.createElement('div');
+      div.innerHTML = html;
+      logBox.prepend(div);
+    }
+
+    function isImageFile(file) {
+      const ext = file.name.split('.').pop().toLowerCase();
+      return IMAGE_EXTS.has(ext);
+    }
+
+    folderInput.addEventListener('change', (e) => {
+      selectedFiles = Array.from(e.target.files).filter(isImageFile);
+      generatedZipBlob = null;
+      downloadBtn.disabled = true;
+      totalCountEl.textContent = selectedFiles.length;
+      uniqueCountEl.textContent = '0';
+      dupCountEl.textContent = '0';
+      logBox.innerHTML = '';
+
+      if (selectedFiles.length > 0) {
+        processBtn.disabled = false;
+        statusText.textContent = `Siap memproses ${selectedFiles.length} file gambar.`;
+        addLog(`Ditemukan <b>${selectedFiles.length}</b> file gambar siap diproses.`);
+      } else {
+        processBtn.disabled = true;
+        statusText.textContent = 'Tidak ada file gambar yang ditemukan di folder tersebut.';
+      }
+    });
+
+    async function computeSHA256(file) {
+      const buffer = await file.arrayBuffer();
+      const hashBuffer = await crypto.subtle.digest('SHA-256', buffer);
+      const hashArray = Array.from(new Uint8Array(hashBuffer));
+      return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    async function extractPhotoDate(file) {
+      try {
+        const exif = await exifr.parse(file, ['DateTimeOriginal', 'CreateDate', 'ModifyDate']);
+        const dt = exif?.DateTimeOriginal || exif?.CreateDate || exif?.ModifyDate;
+        if (dt instanceof Date && !isNaN(dt)) return dt;
+      } catch (_) {}
+      return new Date(file.lastModified);
+    }
+
+    function formatFolderPath(date, pattern) {
+      const yyyy = String(date.getFullYear());
+      const mm = String(date.getMonth() + 1).padStart(2, '0');
+      const dd = String(date.getDate()).padStart(2, '0');
+      if (pattern === 'YYYY/MM/DD') return `${yyyy}/${mm}/${dd}`;
+      if (pattern === 'YYYY-MM') return `${yyyy}-${mm}`;
+      return `${yyyy}/${mm}`;
+    }
+
+    function getUniqueZipPath(usedPaths, folder, filename) {
+      let candidate = `${folder}/${filename}`;
+      if (!usedPaths.has(candidate)) {
+        usedPaths.add(candidate);
+        return candidate;
+      }
+      const dotIdx = filename.lastIndexOf('.');
+      const stem = dotIdx !== -1 ? filename.slice(0, dotIdx) : filename;
+      const ext = dotIdx !== -1 ? filename.slice(dotIdx) : '';
+      let counter = 1;
+      while (true) {
+        candidate = `${folder}/${stem}_${counter}${ext}`;
+        if (!usedPaths.has(candidate)) {
+          usedPaths.add(candidate);
+          return candidate;
+        }
+        counter++;
+      }
+    }
+
+    processBtn.addEventListener('click', async () => {
+      if (!selectedFiles.length) return;
+      processBtn.disabled = true;
+      downloadBtn.disabled = true;
+      progressWrap.style.display = 'block';
+      progressBar.style.width = '0%';
+      logBox.innerHTML = '';
+
+      const zip = new JSZip();
+      const seenHashes = new Map();
+      const usedPaths = new Set();
+      const pattern = structureSelect.value;
+      const dupMode = dupModeSelect.value;
+
+      let uniqueCount = 0;
+      let dupCount = 0;
+
+      for (let i = 0; i < selectedFiles.length; i++) {
+        const file = selectedFiles[i];
+        const pct = Math.round(((i + 1) / selectedFiles.length) * 100);
+        progressBar.style.width = `${pct}%`;
+        statusText.textContent = `Memproses (${i + 1}/${selectedFiles.length}): ${file.name}`;
+
+        const hash = await computeSHA256(file);
+
+        if (seenHashes.has(hash)) {
+          dupCount++;
+          dupCountEl.textContent = dupCount;
+          const originalName = seenHashes.get(hash);
+          addLog(`<span class="tag-dup">[DUPLIKAT]</span> ${file.name} (identik dengan ${originalName})`);
+
+          if (dupMode === 'separate') {
+            const dupPath = getUniqueZipPath(usedPaths, '_DUPLIKAT', file.name);
+            zip.file(dupPath, file);
+          }
+          continue;
+        }
+
+        seenHashes.set(hash, file.name);
+        const dt = await extractPhotoDate(file);
+        const folderPath = formatFolderPath(dt, pattern);
+        const targetPath = getUniqueZipPath(usedPaths, folderPath, file.name);
+
+        zip.file(targetPath, file);
+        uniqueCount++;
+        uniqueCountEl.textContent = uniqueCount;
+        addLog(`<span class="tag-ok">[OK]</span> ${file.name} → <b>${targetPath}</b>`);
+      }
+
+      statusText.textContent = 'Membungkus hasil ke dalam file ZIP...';
+      generatedZipBlob = await zip.generateAsync({ type: 'blob' });
+      statusText.textContent = `Selesai! ${uniqueCount} foto unik disusun, ${dupCount} duplikat terdeteksi.`;
+      downloadBtn.disabled = false;
+      processBtn.disabled = false;
+    });
+
+    downloadBtn.addEventListener('click', () => {
+      if (!generatedZipBlob) return;
+      const url = URL.createObjectURL(generatedZipBlob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Foto_Terorganisir_${new Date().toISOString().slice(0, 10)}.zip`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    });
+  </script>
+</body>
+</html>
