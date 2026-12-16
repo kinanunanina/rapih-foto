@@ -1,331 +1,417 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Auto Foto Organizer — Bebas Duplikat & Deteksi Wajah</title>
-  <script src="https://cdn.jsdelivr.net/npm/exifr/dist/lite.umd.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.js"></script>
-  <style>
-    :root {
-      --bg: #0f172a;
-      --card: #1e293b;
-      --border: #334155;
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --accent: #38bdf8;
-      --accent-hover: #0284c7;
-      --success: #22c55e;
-      --warn: #f59e0b;
-      --info: #a78bfa;
-      --danger: #ef4444;
-      --danger-hover: #dc2626;
-    }
-    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-    body {
-      margin: 0;
-      background: var(--bg);
-      color: var(--text);
-      padding: 24px;
-      line-height: 1.5;
-    }
-    .container {
-      max-width: 960px;
-      margin: 0 auto;
-    }
-    h1 { margin: 0 0 6px; font-size: 1.6rem; }
-    .subtitle { color: var(--muted); margin: 0 0 24px; font-size: 0.95rem; }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 20px;
-      margin-bottom: 20px;
-    }
-    .controls {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-      gap: 16px;
-      margin-bottom: 18px;
-    }
-    label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 6px; }
-    select, input[type="file"] {
-      width: 100%;
-      background: var(--bg);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 10px;
-      font-size: 0.9rem;
-    }
-    .dest-box {
-      background: var(--bg);
-      border: 1px dashed var(--border);
-      border-radius: 8px;
-      padding: 12px 14px;
-      margin-bottom: 18px;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-    }
-    .dest-info { font-size: 0.88rem; color: var(--muted); }
-    .dest-info strong { color: var(--text); }
-    .toggle-row {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 12px 14px;
-      margin-bottom: 18px;
-      font-size: 0.9rem;
-    }
-    .toggle-row input[type="checkbox"] {
-      width: 18px;
-      height: 18px;
-      accent-color: var(--accent);
-      cursor: pointer;
-    }
-    .btn-row { display: flex; flex-wrap: wrap; gap: 12px; }
-    button {
-      background: var(--accent);
-      color: #0f172a;
-      border: none;
-      border-radius: 8px;
-      padding: 11px 18px;
-      font-weight: 600;
-      cursor: pointer;
-      font-size: 0.95rem;
-    }
-    button:hover:not(:disabled) { background: var(--accent-hover); color: #fff; }
-    button:disabled { opacity: 0.45; cursor: not-allowed; }
-    button.secondary { background: var(--success); color: #052e16; }
-    button.danger { background: var(--danger); color: #fff; }
-    button.danger:hover:not(:disabled) { background: var(--danger-hover); }
-    button.ghost { background: #334155; color: var(--text); }
-    button.ghost:hover:not(:disabled) { background: #475569; }
-    .stats {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-      gap: 12px;
-      margin-top: 16px;
-    }
-    .stat-box {
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 14px;
-      text-align: center;
-    }
-    .stat-num { font-size: 1.45rem; font-weight: 700; display: block; }
-    .stat-label { font-size: 0.78rem; color: var(--muted); }
-    .progress-wrap {
-      width: 100%;
-      height: 10px;
-      background: var(--bg);
-      border-radius: 999px;
-      overflow: hidden;
-      margin: 14px 0 6px;
-      display: none;
-    }
-    .progress-bar {
-      height: 100%;
-      width: 0%;
-      background: var(--accent);
-      transition: width 0.15s ease;
-    }
-    .log {
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 12px;
-      max-height: 300px;
-      overflow-y: auto;
-      font-family: ui-monospace, monospace;
-      font-size: 0.82rem;
-      color: var(--muted);
-    }
-    .log div { padding: 3px 0; border-bottom: 1px solid #1e293b; }
-    .tag-ok { color: var(--success); }
-    .tag-dup { color: var(--warn); }
-    .tag-noface { color: var(--info); }
-    .tag-stop { color: var(--danger); }
-    .privacy-note { font-size: 0.82rem; color: var(--muted); margin-top: 12px; }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rapih Foto — Pisah Wajah</title>
+<style>
+  :root {
+    --bg: #0f172a; --card: #1e293b; --line: #334155; --text: #f8fafc; --muted: #94a3b8;
+    --accent: #38bdf8; --ok: #22c55e; --info: #a78bfa; --warn: #f59e0b; --danger: #ef4444;
+  }
+  * { box-sizing: border-box; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  body { margin: 0; padding: 24px; background: var(--bg); color: var(--text); line-height: 1.5; }
+  .wrap { max-width: 860px; margin: 0 auto; }
+  h1 { margin: 0 0 4px; font-size: 1.5rem; }
+  .sub { margin: 0 0 20px; color: var(--muted); font-size: .93rem; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; margin-bottom: 16px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; margin-bottom: 14px; }
+  label.t { display: block; font-size: .82rem; color: var(--muted); margin-bottom: 6px; }
+  select, input[type=file] { width: 100%; padding: 9px; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--bg); color: var(--text); font-size: .9rem; }
+  button { padding: 10px 18px; border: 0; border-radius: 8px; font-weight: 600; font-size: .93rem;
+    background: var(--accent); color: #0f172a; cursor: pointer; }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  button.ghost { background: #334155; color: var(--text); }
+  button.danger { background: var(--danger); color: #fff; }
+  button.green { background: var(--ok); color: #052e16; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .dest { border: 1px dashed var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 14px; }
+  .badge { display: inline-block; padding: 3px 10px; border-radius: 99px; font-size: .8rem; background: #334155; }
+  .badge.ok { background: #14532d; color: #bbf7d0; }
+  .badge.err { background: #7f1d1d; color: #fecaca; }
+  .bar { height: 10px; border-radius: 99px; background: var(--bg); overflow: hidden; margin: 14px 0 6px; }
+  .bar > div { height: 100%; width: 0; background: var(--accent); transition: width .15s linear; }
+  .muted { color: var(--muted); font-size: .85rem; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-top: 14px; }
+  .stat { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 12px; text-align: center; }
+  .stat b { display: block; font-size: 1.4rem; }
+  .stat span { font-size: .76rem; color: var(--muted); }
+  #log { max-height: 260px; overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
+    padding: 10px; font: 12.5px/1.6 ui-monospace, Menlo, Consolas, monospace; color: var(--muted); }
+  #log .ya { color: var(--ok); } #log .tidak { color: var(--info); }
+  #log .warn { color: var(--warn); } #log .err { color: var(--danger); }
+  #zipParts { display: grid; gap: 8px; margin-top: 12px; }
+  [hidden] { display: none !important; }
+</style>
 </head>
 <body>
-  <div class="container">
-    <h1>Auto Foto Organizer</h1>
-    <p class="subtitle">Deteksi duplikat (SHA-256), penyaringan foto tanpa wajah, dan susun folder otomatis berdasarkan tanggal EXIF. Semua proses lokal di browser Anda.</p>
+<div class="wrap">
+  <h1>Rapih Foto — Pisah Wajah</h1>
+  <p class="sub">Memisahkan foto menjadi <b>Dengan_Wajah</b> dan <b>Tanpa_Wajah</b>. Semua diproses di browser Anda; foto tidak diunggah dan file asli tidak diubah atau dihapus.</p>
 
-    <div class="card">
-      <div class="controls">
-        <div>
-          <label for="folderInput">1. Pilih Folder Sumber Foto</label>
-          <input type="file" id="folderInput" webkitdirectory directory multiple accept="image/*" />
-        </div>
-        <div>
-          <label for="outputMode">2. Cara Menyimpan Hasil</label>
-          <select id="outputMode">
-            <option value="direct">Simpan Langsung ke Folder Tujuan (tanpa ZIP)</option>
-            <option value="zip">Kemas ke File (.ZIP) lalu Unduh</option>
-          </select>
-        </div>
-        <div>
-          <label for="structureSelect">3. Pola Susunan Folder Foto Utama</label>
-          <select id="structureSelect">
-            <option value="YYYY/MM">Tahun / Bulan (2026/12)</option>
-            <option value="YYYY/MM/DD">Tahun / Bulan / Tanggal (2026/12/15)</option>
-            <option value="YYYY-MM">Tahun-Bulan (2026-12)</option>
-          </select>
-        </div>
+  <div class="card">
+    <div class="grid">
+      <div>
+        <label class="t" for="folderInput">1. Folder sumber foto</label>
+        <input type="file" id="folderInput" webkitdirectory multiple>
       </div>
-
-      <div class="dest-box" id="destBox">
-        <div class="dest-info">
-          Folder tujuan langsung: <strong id="destFolderName">Belum dipilih</strong>
-          <div id="destSupportNote" style="font-size:0.78rem; color:var(--muted); margin-top:2px;">
-            Sebaiknya pilih folder khusus baru (misalnya <b>Hasil_Rapih_Foto</b>), bukan langsung akar drive.
-          </div>
-        </div>
-        <div style="display:flex; gap:8px;">
-          <button type="button" class="ghost" id="pickDestBtn">Pilih Folder Tujuan</button>
-          <button type="button" class="ghost" id="clearDestBtn" style="display:none;">Reset</button>
-        </div>
+      <div>
+        <label class="t" for="mode">2. Mode deteksi</label>
+        <select id="mode">
+          <option value="fast">Cepat (wajah kecil bisa terlewat)</option>
+          <option value="balanced" selected>Seimbang (disarankan)</option>
+          <option value="thorough">Teliti (paling lambat)</option>
+        </select>
       </div>
-
-      <div class="toggle-row">
-        <input type="checkbox" id="enableFaceCheck" checked />
-        <label for="enableFaceCheck" style="margin:0; color:var(--text); cursor:pointer;">
-          Aktifkan deteksi wajah (lebih lambat, tetapi bisa memisahkan foto yang tidak terdeteksi wajah)
-        </label>
-      </div>
-
-      <div class="controls">
-        <div>
-          <label for="dupOnlyMode">4. Perlakuan File Duplikat (ada wajah / mode mati)</label>
-          <select id="dupOnlyMode">
-            <option value="separate_dup">Pisahkan ke folder _DUPLIKAT</option>
-            <option value="skip">Abaikan (tidak disimpan)</option>
-          </select>
-        </div>
-        <div>
-          <label for="noFaceOnlyMode">5. Perlakuan File Tanpa Wajah (unik)</label>
-          <select id="noFaceOnlyMode">
-            <option value="separate_noface">Pisahkan ke folder _TANPA_WAJAH</option>
-            <option value="keep_main">Satukan ke folder utama (YYYY/MM)</option>
-            <option value="skip">Abaikan (tidak disimpan)</option>
-          </select>
-        </div>
-        <div>
-          <label for="bothMode">6. Perlakuan File Duplikat &amp; Tanpa Wajah</label>
-          <select id="bothMode">
-            <option value="separate_both">Pisahkan ke _DUPLIKAT_DAN_TANPA_WAJAH</option>
-            <option value="separate_dup">Gabungkan ke _DUPLIKAT</option>
-            <option value="separate_noface">Gabungkan ke _TANPA_WAJAH</option>
-            <option value="skip">Abaikan (tidak disimpan)</option>
-          </select>
-        </div>
-      </div>
-
-      <div class="btn-row">
-        <button id="processBtn" disabled>Mulai Analisis &amp; Susun</button>
-        <button id="stopBtn" class="danger" disabled>Stop</button>
-        <button id="downloadBtn" class="secondary" disabled>Unduh Hasil (.ZIP)</button>
-      </div>
-
-      <div class="progress-wrap" id="progressWrap">
-        <div class="progress-bar" id="progressBar"></div>
-      </div>
-      <div id="statusText" class="privacy-note">Pilih folder yang berisi foto terlebih dahulu.</div>
-
-      <div class="stats">
-        <div class="stat-box">
-          <span class="stat-num" id="totalCount">0</span>
-          <span class="stat-label">Total Foto</span>
-        </div>
-        <div class="stat-box">
-          <span class="stat-num" id="uniqueFaceCount" style="color: var(--success)">0</span>
-          <span class="stat-label">Unik (Ada Wajah / Utama)</span>
-        </div>
-        <div class="stat-box">
-          <span class="stat-num" id="noFaceOnlyCount" style="color: var(--info)">0</span>
-          <span class="stat-label">Unik Tanpa Wajah</span>
-        </div>
-        <div class="stat-box">
-          <span class="stat-num" id="dupOnlyCount" style="color: var(--warn)">0</span>
-          <span class="stat-label">Duplikat (Berwajah)</span>
-        </div>
-        <div class="stat-box">
-          <span class="stat-num" id="bothCount" style="color: #f97316">0</span>
-          <span class="stat-label">Duplikat &amp; Tanpa Wajah</span>
-        </div>
+      <div>
+        <label class="t" for="outMode">3. Cara menyimpan hasil</label>
+        <select id="outMode">
+          <option value="direct">Langsung ke folder tujuan (tanpa ZIP)</option>
+          <option value="zip">Kemas ke ZIP lalu unduh</option>
+        </select>
       </div>
     </div>
 
-    <div class="card">
-      <label>Log Proses</label>
-      <div class="log" id="logBox">Menunggu folder dipilih...</div>
+    <div class="dest" id="destBox">
+      <div class="row" style="justify-content:space-between">
+        <div>Folder tujuan: <b id="destName">belum dipilih</b>
+          <div class="muted">Pilih folder kosong/baru (mis. <b>Hasil_Rapih_Foto</b>) yang berada di luar folder sumber.</div>
+        </div>
+        <button type="button" class="ghost" id="pickDestBtn">Pilih folder tujuan</button>
+      </div>
     </div>
+
+    <div class="row">
+      <button id="startBtn" disabled>Mulai</button>
+      <button id="stopBtn" class="danger" disabled>Stop</button>
+      <span class="muted">Model wajah:</span> <span id="modelBadge" class="badge">belum dimuat</span>
+      <button id="retryBtn" class="ghost" hidden>Coba muat ulang</button>
+    </div>
+
+    <div class="bar"><div id="barFill"></div></div>
+    <div id="progressText" class="muted">Pilih folder sumber untuk memulai.</div>
+
+    <div class="stats">
+      <div class="stat"><b id="sTotal">0</b><span>Foto ditemukan</span></div>
+      <div class="stat"><b id="sYa" style="color:var(--ok)">0</b><span>Dengan_Wajah</span></div>
+      <div class="stat"><b id="sTidak" style="color:var(--info)">0</b><span>Tanpa_Wajah</span></div>
+      <div class="stat"><b id="sGagal" style="color:var(--warn)">0</b><span>Tidak_Terbaca</span></div>
+    </div>
+
+    <div id="zipParts"></div>
   </div>
 
-  <script>
-    const IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'webp', 'avif', 'heic', 'tif', 'tiff', 'gif']);
-    const MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model';
+  <div class="card">
+    <label class="t">Log</label>
+    <div id="log"></div>
+  </div>
+</div>
 
-    const folderInput = document.getElementById('folderInput');
-    const outputModeSelect = document.getElementById('outputMode');
-    const structureSelect = document.getElementById('structureSelect');
-    const destBox = document.getElementById('destBox');
-    const destFolderNameEl = document.getElementById('destFolderName');
-    const destSupportNoteEl = document.getElementById('destSupportNote');
-    const pickDestBtn = document.getElementById('pickDestBtn');
-    const clearDestBtn = document.getElementById('clearDestBtn');
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script type="module">
+/* =====================================================================
+   Rapih Foto — Pisah Wajah
+   Alur: pilih folder -> decode gambar (sambil menyiapkan gambar berikutnya)
+         -> deteksi wajah -> simpan ke Dengan_Wajah / Tanpa_Wajah / Tidak_Terbaca
+   ===================================================================== */
 
-    const enableFaceCheck = document.getElementById('enableFaceCheck');
-    const dupOnlyModeSelect = document.getElementById('dupOnlyMode');
-    const noFaceOnlyModeSelect = document.getElementById('noFaceOnlyMode');
-    const bothModeSelect = document.getElementById('bothMode');
-    const processBtn = document.getElementById('processBtn');
-    const stopBtn = document.getElementById('stopBtn');
-    const downloadBtn = document.getElementById('downloadBtn');
-    const progressWrap = document.getElementById('progressWrap');
-    const progressBar = document.getElementById('progressBar');
-    const statusText = document.getElementById('statusText');
-    const logBox = document.getElementById('logBox');
+const CONFIG = {
+  imageExt: /\.(jpe?g|png|webp|avif|heic|heif|gif|bmp|tiff?)$/i,
+  mp: {
+    bundle: "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs",
+    wasm:   "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm",
+    model:  "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite",
+  },
+  // decodeWidth: lebar gambar saat dibuka (browser langsung memperkecil -> lebih cepat & hemat memori)
+  // passes: percobaan deteksi berurutan; berhenti begitu ada wajah.
+  //   grid 1 = seluruh gambar, grid 2/3 = dipotong 2x2 / 3x3 agar wajah kecil terbaca
+  modes: {
+    fast:     { decodeWidth: 1280, passes: [{ maxSide: 1280, grid: 1, conf: 0.6 }] },
+    balanced: { decodeWidth: 1600, passes: [{ maxSide: 1280, grid: 1, conf: 0.6 }, { maxSide: 1600, grid: 2, conf: 0.5 }] },
+    thorough: { decodeWidth: 2400, passes: [{ maxSide: 1280, grid: 1, conf: 0.5 }, { maxSide: 1920, grid: 2, conf: 0.4 }, { maxSide: 2400, grid: 3, conf: 0.4 }] },
+  },
+  tileOverlap: 0.2,
+  minFacePx: 20,
+  zipPartMB: 500,
+};
+const FOLDER = { ya: "Dengan_Wajah", tidak: "Tanpa_Wajah", gagal: "Tidak_Terbaca" };
 
-    const totalCountEl = document.getElementById('totalCount');
-    const uniqueFaceCountEl = document.getElementById('uniqueFaceCount');
-    const noFaceOnlyCountEl = document.getElementById('noFaceOnlyCount');
-    const dupOnlyCountEl = document.getElementById('dupOnlyCount');
-    const bothCountEl = document.getElementById('bothCount');
+const $ = id => document.getElementById(id);
+const relPath = f => f.webkitRelativePath || f.name;
+const fmtMB = b => (b / 1048576).toFixed(1) + " MB";
+const fmtDur = s => !isFinite(s) ? "…" : s < 60 ? Math.round(s) + " dtk"
+  : Math.floor(s / 60) + " mnt " + Math.round(s % 60) + " dtk";
 
-    let selectedFiles = [];
-    let generatedZipBlob = null;
-    let faceModelLoaded = false;
-    let destDirHandle = null;
-    let stopRequested = false;
+class CancelError extends Error {}
+const App = { files: [], destHandle: null, running: false, cancelled: false };
 
-    const supportsDirectDir = typeof window.showDirectoryPicker === 'function';
+/* ---------- UI helpers ---------- */
+function log(msg, cls = "") {
+  const box = $("log"), d = document.createElement("div");
+  d.textContent = `[${new Date().toLocaleTimeString("id-ID")}] ${msg}`;
+  if (cls) d.className = cls;
+  box.appendChild(d);
+  while (box.children.length > 400) box.removeChild(box.firstChild);
+  box.scrollTop = box.scrollHeight;
+}
+function setBadge(kind, text) {
+  const b = $("modelBadge");
+  b.className = "badge" + (kind === "ok" ? " ok" : kind === "err" ? " err" : "");
+  b.textContent = text;
+  $("retryBtn").hidden = kind !== "err";
+}
+function refreshButtons() {
+  $("startBtn").disabled = App.running || !App.files.length || !FaceService.detector;
+  $("stopBtn").disabled = !App.running;
+  $("pickDestBtn").disabled = App.running;
+}
+function setStats(c) {
+  $("sTotal").textContent = c.total; $("sYa").textContent = c.ya;
+  $("sTidak").textContent = c.tidak; $("sGagal").textContent = c.gagal;
+}
 
-    if (!supportsDirectDir) {
-      outputModeSelect.value = 'zip';
-      destSupportNoteEl.textContent = 'Browser ini belum mendukung tulis folder langsung; gunakan mode ZIP.';
-      pickDestBtn.disabled = true;
+/* ---------- Deteksi wajah ---------- */
+const FaceService = {
+  detector: null,
+  canvas: document.createElement("canvas"),
+  tile: document.createElement("canvas"),
+
+  async init() {
+    if (this.detector) return;
+    const mp = await import(CONFIG.mp.bundle);            // dimuat dinamis agar error-nya bisa ditampilkan
+    const vision = await mp.FilesetResolver.forVisionTasks(CONFIG.mp.wasm);
+    this.detector = await mp.FaceDetector.createFromOptions(vision, {
+      baseOptions: { modelAssetPath: CONFIG.mp.model, delegate: "CPU" },
+      runningMode: "IMAGE",
+      minDetectionConfidence: 0.5,
+    });
+  },
+
+  // bmp = ImageBitmap yang sudah dibuka. Hasil: true / false
+  hasFace(bmp, modeKey) {
+    for (const pass of CONFIG.modes[modeKey].passes) {
+      if (this._pass(bmp, pass)) return true;
     }
+    return false;
+  },
 
-    function syncOutputUi() {
-      const isDirect = outputModeSelect.value === 'direct';
-      destBox.style.display = isDirect ? 'flex' : 'none';
-      downloadBtn.style.display = isDirect ? 'none' : 'inline-block';
+  _pass(bmp, pass) {
+    const s = Math.min(1, pass.maxSide / Math.max(bmp.width, bmp.height));
+    const W = Math.max(1, Math.round(bmp.width * s)), H = Math.max(1, Math.round(bmp.height * s));
+    this.canvas.width = W; this.canvas.height = H;
+    this.canvas.getContext("2d").drawImage(bmp, 0, 0, W, H);
+    this.detector.setOptions({ minDetectionConfidence: pass.conf });
+    if (pass.grid === 1) return this._detect(this.canvas);
+
+    const g = pass.grid, stepX = W / g, stepY = H / g;
+    const tw = Math.min(W, Math.round(stepX * (1 + CONFIG.tileOverlap)));
+    const th = Math.min(H, Math.round(stepY * (1 + CONFIG.tileOverlap)));
+    const ctx = this.tile.getContext("2d");
+    for (let iy = 0; iy < g; iy++) for (let ix = 0; ix < g; ix++) {
+      const sx = Math.max(0, Math.min(W - tw, Math.round(ix * stepX - (tw - stepX) / 2)));
+      const sy = Math.max(0, Math.min(H - th, Math.round(iy * stepY - (th - stepY) / 2)));
+      this.tile.width = tw; this.tile.height = th;
+      ctx.drawImage(this.canvas, sx, sy, tw, th, 0, 0, tw, th);
+      if (this._detect(this.tile)) return true;
     }
+    return false;
+  },
 
-    outputModeSelect.addEventListener('change', syncOutputUi);
-    syncOutputUi();
+  _detect(canvas) {
+    const r = this.detector.detect(canvas);
+    return r.detections.some(d => d.boundingBox && d.boundingBox.width >= CONFIG.minFacePx);
+  },
+};
 
-    pickDestBtn.addEventListener('click', async () => {
-      if (!supportsDirectDir) return
+// Membuka gambar sudah dalam ukuran kecil (jauh lebih cepat untuk foto 12MP+). null = tidak terbaca.
+async function decode(file, width) {
+  try { return await createImageBitmap(file, { imageOrientation: "from-image", resizeWidth: width, resizeQuality: "medium" }); }
+  catch (_) {
+    try { return await createImageBitmap(file); } catch (_) { return null; }
+  }
+}
+
+/* ---------- Penyimpanan ---------- */
+const usedNames = new Set();
+function pickName(folder, name, exists) {
+  const dot = name.lastIndexOf("."), base = dot > 0 ? name.slice(0, dot) : name, ext = dot > 0 ? name.slice(dot) : "";
+  let cand = name, i = 1;
+  while (usedNames.has((folder + "/" + cand).toLowerCase()) || exists(cand)) cand = `${base}_${i++}${ext}`;
+  usedNames.add((folder + "/" + cand).toLowerCase());
+  return cand;
+}
+
+const dirCache = new Map();
+async function getDir(folder) {
+  if (!dirCache.has(folder)) dirCache.set(folder, await App.destHandle.getDirectoryHandle(folder, { create: true }));
+  return dirCache.get(folder);
+}
+async function saveDirect(file, folder) {
+  const dir = await getDir(folder);
+  // jangan menimpa file yang sudah ada di folder tujuan
+  let name = file.name, n = 1;
+  for (;;) {
+    const taken = usedNames.has((folder + "/" + name).toLowerCase());
+    let existing = false;
+    if (!taken) { try { await dir.getFileHandle(name); existing = true; } catch (_) { /* belum ada */ } }
+    if (!taken && !existing) break;
+    const dot = file.name.lastIndexOf("."), base = dot > 0 ? file.name.slice(0, dot) : file.name, ext = dot > 0 ? file.name.slice(dot) : "";
+    name = `${base}_${n++}${ext}`;
+  }
+  usedNames.add((folder + "/" + name).toLowerCase());
+  const fh = await dir.getFileHandle(name, { create: true });
+  const w = await fh.createWritable();
+  try { await w.write(file); } finally { await w.close(); }
+}
+
+/* ---------- ZIP ---------- */
+function buildParts(entries) {
+  const max = CONFIG.zipPartMB * 1048576, parts = [];
+  let cur = { entries: [], bytes: 0 };
+  for (const e of entries) {
+    if (cur.entries.length && cur.bytes + e.file.size > max) { parts.push(cur); cur = { entries: [], bytes: 0 }; }
+    cur.entries.push(e); cur.bytes += e.file.size;
+  }
+  if (cur.entries.length) parts.push(cur);
+  return parts;
+}
+function renderZipButtons(entries) {
+  const box = $("zipParts"); box.innerHTML = "";
+  const parts = buildParts(entries);
+  parts.forEach((p, i) => {
+    const btn = document.createElement("button");
+    btn.className = "green";
+    const label = `Unduh ZIP ${i + 1} dari ${parts.length} (${p.entries.length} foto, ± ${fmtMB(p.bytes)})`;
+    btn.textContent = label;
+    btn.onclick = async () => {
+      btn.disabled = true;
+      try {
+        const zip = new JSZip();
+        for (const e of p.entries) zip.file(e.path, e.file, { date: new Date(e.file.lastModified), binary: true });
+        const blob = await zip.generateAsync({ type: "blob", compression: "STORE", streamFiles: true },
+          m => { btn.textContent = `Membuat ZIP… ${m.percent.toFixed(0)}%`; });
+        const url = URL.createObjectURL(blob), a = document.createElement("a");
+        a.href = url; a.download = `rapih-foto-${i + 1}-dari-${parts.length}.zip`;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 120000);
+        btn.textContent = "✓ " + label;
+      } catch (err) { log("Gagal membuat ZIP: " + err.message, "err"); btn.textContent = label; }
+      finally { btn.disabled = false; }
+    };
+    box.appendChild(btn);
+  });
+}
+
+/* ---------- Proses utama ---------- */
+async function run() {
+  const direct = $("outMode").value === "direct";
+  if (direct && !App.destHandle) { log("Pilih folder tujuan dulu.", "warn"); return; }
+  if (!direct && typeof JSZip === "undefined") { log("Library ZIP gagal dimuat (cek internet).", "err"); return; }
+
+  const modeKey = $("mode").value, width = CONFIG.modes[modeKey].decodeWidth;
+  const files = App.files.filter(f => CONFIG.imageExt.test(f.name))
+    .sort((a, b) => relPath(a).localeCompare(relPath(b)));
+  const c = { total: files.length, ya: 0, tidak: 0, gagal: 0 };
+  setStats(c);
+  if (!files.length) { log("Tidak ada foto di folder ini.", "warn"); return; }
+
+  usedNames.clear(); dirCache.clear(); $("zipParts").innerHTML = "";
+  const zipEntries = [];
+  const t0 = performance.now();
+  let next = decode(files[0], width);
+
+  try {
+    for (let i = 0; i < files.length; i++) {
+      if (App.cancelled) throw new CancelError();
+      const file = files[i];
+      const bmp = await next;                                           // gambar ini sudah siap
+      next = i + 1 < files.length ? decode(files[i + 1], width) : null; // siapkan gambar berikutnya sambil mendeteksi
+
+      let result = "gagal";
+      if (bmp) {
+        try { result = FaceService.hasFace(bmp, modeKey) ? "ya" : "tidak"; }
+        catch (err) { log(`Deteksi error pada ${file.name}: ${err.message}`, "err"); }
+        finally { bmp.close(); }
+      }
+      c[result]++;
+      const folder = FOLDER[result];
+
+      if (direct) await saveDirect(file, folder);
+      else zipEntries.push({ file, path: `${folder}/${pickName(folder, file.name, () => false)}` });
+
+      log(`${file.name} → ${folder}`, result === "gagal" ? "warn" : result);
+      setStats(c);
+      const done = i + 1, pct = (done / files.length) * 100;
+      const el = (performance.now() - t0) / 1000;
+      $("barFill").style.width = pct + "%";
+      $("progressText").textContent = `${done} / ${files.length} (${pct.toFixed(0)}%)` +
+        (done > 5 && done < files.length ? ` • sisa ± ${fmtDur((el / done) * (files.length - done))}` : "");
+      await new Promise(r => setTimeout(r, 0));   // beri napas ke UI (tombol Stop tetap responsif)
+    }
+    $("progressText").textContent = `Selesai: ${files.length} foto dalam ${fmtDur((performance.now() - t0) / 1000)}.`;
+    if (direct) log(`Selesai. Hasil tersimpan di folder "${App.destHandle.name}".`);
+    else { log("Selesai. Klik tombol unduh ZIP."); renderZipButtons(zipEntries); }
+  } finally {
+    if (next) next.then(b => b && b.close()).catch(() => {});
+  }
+}
+
+/* ---------- Event ---------- */
+async function loadModel() {
+  setBadge("", "memuat…");
+  try { await FaceService.init(); setBadge("ok", "siap"); log("Model wajah siap."); }
+  catch (err) {
+    console.error(err);
+    setBadge("err", "gagal dimuat");
+    log("Model wajah gagal dimuat: " + (err && err.message ? err.message : err) +
+        " — cek internet/ad blocker, dan buka halaman lewat https (GitHub Pages).", "err");
+  }
+  refreshButtons();
+}
+$("retryBtn").onclick = loadModel;
+
+$("folderInput").onchange = e => {
+  App.files = Array.from(e.target.files);
+  const imgs = App.files.filter(f => CONFIG.imageExt.test(f.name));
+  $("progressText").textContent = imgs.length
+    ? `${imgs.length} foto (${fmtMB(imgs.reduce((s, f) => s + f.size, 0))}) siap diproses.` : "Tidak ada foto di folder ini.";
+  $("sTotal").textContent = imgs.length;
+  refreshButtons();
+};
+
+const canPickDir = typeof window.showDirectoryPicker === "function";
+function syncOutUi() {
+  $("destBox").hidden = $("outMode").value !== "direct";
+  $("zipParts").hidden = $("outMode").value !== "zip";
+}
+if (!canPickDir) {
+  $("outMode").value = "zip";
+  $("outMode").querySelector('option[value="direct"]').disabled = true;
+  log("Browser ini tidak bisa menulis ke folder langsung; memakai mode ZIP. (Chrome/Edge desktop bisa.)", "warn");
+}
+$("outMode").onchange = syncOutUi; syncOutUi();
+
+$("pickDestBtn").onclick = async () => {
+  try {
+    App.destHandle = await window.showDirectoryPicker({ mode: "readwrite" });
+    $("destName").textContent = App.destHandle.name;
+  } catch (err) { if (err.name !== "AbortError") log("Gagal memilih folder: " + err.message, "err"); }
+};
+
+$("startBtn").onclick = async () => {
+  if (App.running) return;
+  App.running = true; App.cancelled = false; refreshButtons();
+  try { await run(); }
+  catch (err) {
+    if (err instanceof CancelError) { $("progressText").textContent = "Dihentikan."; log("Dihentikan. File asli tidak diubah.", "warn"); }
+    else { console.error(err); log("Error: " + err.message, "err"); }
+  } finally { App.running = false; refreshButtons(); }
+};
+$("stopBtn").onclick = () => { App.cancelled = true; $("stopBtn").textContent = "Menghentikan…"; setTimeout(() => ($("stopBtn").textContent = "Stop"), 1500); };
+
+window.addEventListener("beforeunload", e => { if (App.running) { e.preventDefault(); e.returnValue = ""; } });
+loadModel();
+</script>
+</body>
+</html>
